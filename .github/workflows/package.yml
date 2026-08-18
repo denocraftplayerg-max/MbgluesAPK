@@ -1,0 +1,53 @@
+name: Package APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        description: "Run ID do build da .so"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download libmobileglues.so
+        uses: actions/download-artifact@v4
+        with:
+          name: libmobileglues
+          github-token: ${{ secrets.GH_TOKEN }}
+          repository: ${{ secrets.SO_REPO }}
+          run-id: ${{ github.event.inputs.run_id }}
+
+      - name: Inject .so
+        run: |
+          mkdir -p MobileGlues/src/main/jniLibs/arm64-v8a
+          mv libmobileglues.so MobileGlues/src/main/jniLibs/arm64-v8a/
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Build APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MobileGlues-plugin-release
+          path: app/build/outputs/apk/release/*.apk
